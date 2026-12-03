@@ -7,9 +7,7 @@ use Custom\IpBans\Filament\Admin\Resources\IpBans\IpBanResource;
 use Custom\IpBans\Models\IpBan;
 use Custom\IpBans\Services\IpBanService;
 use Filament\Actions\Action;
-use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -29,19 +27,26 @@ class IpBansRelationManager extends RelationManager
         return IpBanResource::canViewAny();
     }
 
-    /** @return array<string, string> ip => label, only IPs that aren't banned yet */
+    /** @return array<string, string> Internal address value => anonymized label */
     private function banOptions(): array
     {
         /** @var User $user */
         $user = $this->getOwnerRecord();
         $service = app(IpBanService::class);
 
-        return $service->knownIps($user)
-            ->reject(fn ($lastSeen, string $ip) => $service->isBanned($ip))
-            ->mapWithKeys(fn ($lastSeen, string $ip) => [
-                $ip => $lastSeen ? "$ip · " . trans('ip-bans::strings.last_seen', ['time' => $lastSeen->diffForHumans()]) : $ip,
-            ])
-            ->all();
+        $options = [];
+        $index = 1;
+
+        foreach ($service->knownIps($user)->reject(fn ($lastSeen, string $ip) => $service->isBanned($ip)) as $ip => $lastSeen) {
+            $label = trans('ip-bans::strings.saved_address', ['number' => $index++]);
+            if ($lastSeen) {
+                $label .= ' · ' . trans('ip-bans::strings.last_seen', ['time' => $lastSeen->diffForHumans()]);
+            }
+            // Only an app-keyed opaque token reaches the browser; the address is resolved server-side.
+            $options[$service->knownIpToken($ip)] = $label;
+        }
+
+        return $options;
     }
 
     public function table(Table $table): Table
@@ -70,11 +75,6 @@ class IpBansRelationManager extends RelationManager
                                 ->default(array_keys($options))
                                 ->placeholder(trans('ip-bans::strings.no_known_ips'))
                                 ->helperText($options === [] ? trans('ip-bans::strings.no_known_ips_hint') : trans('ip-bans::strings.known_ips_hint')),
-                            TagsInput::make('extra_ips')
-                                ->label(trans('ip-bans::strings.additional_ips'))
-                                ->placeholder('203.0.113.5 / 203.0.113.0/24')
-                                ->helperText(trans('ip-bans::strings.ip_hint'))
-                                ->nestedRecursiveRules([IpBanResource::targetRule()]),
                             Textarea::make('reason')
                                 ->label(trans('ip-bans::strings.reason'))
                                 ->maxLength(500)
@@ -84,7 +84,10 @@ class IpBansRelationManager extends RelationManager
                     ->action(function (array $data, Action $action) {
                         $service = app(IpBanService::class);
 
-                        $targets = collect([...($data['ips'] ?? []), ...($data['extra_ips'] ?? [])])
+                        /** @var User $user */
+                        $user = $this->getOwnerRecord();
+
+                        $targets = $service->resolveKnownIpTokens($user, $data['ips'] ?? [])
                             ->map(fn ($ip) => IpBanService::normalize((string) $ip))
                             ->filter()
                             ->unique()
@@ -105,7 +108,6 @@ class IpBansRelationManager extends RelationManager
                             if ($service->wouldLockOut($target, request()->ip())) {
                                 Notification::make()
                                     ->title(trans('ip-bans::strings.validation.self_ban'))
-                                    ->body($target)
                                     ->danger()
                                     ->send();
 
@@ -115,14 +117,10 @@ class IpBansRelationManager extends RelationManager
                             }
                         }
 
-                        /** @var User $user */
-                        $user = $this->getOwnerRecord();
-
                         $bans = $service->banUser($user, $targets->all(), auth()->user(), $data['reason'] ?? null);
 
                         Notification::make()
                             ->title(trans('ip-bans::strings.notifications.banned', ['count' => $bans->count()]))
-                            ->body($bans->pluck('ip')->implode(', '))
                             ->success()
                             ->send();
                     }),
@@ -148,7 +146,6 @@ class IpBansRelationManager extends RelationManager
             ])
             ->recordActions([
                 IpBanResource::makeUnbanAction(),
-                DeleteAction::make(),
             ])
             ->emptyStateIcon('tabler-shield-check')
             ->emptyStateHeading(trans('ip-bans::strings.empty_user'))

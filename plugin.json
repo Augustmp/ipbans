@@ -2,14 +2,16 @@
     "id": "ip-bans",
     "name": "IP Bans",
     "author": "Frostproof Hosting",
-    "version": "1.0.0",
-    "description": "Permanently ban users by IP address until an admin unbans them",
+    "version": "2.0.0",
+    "description": "Privacy-first IP bans with role permissions, customer email notifications, and Discord audit logging",
     "category": "plugin",
     "url": "https://hub.pelican.dev/plugins/ip-bans",
-    "update_url": "https://hub.pelican.dev/plugins/ip-bans/update.json",
+    "update_url": "https://github.com/OWNER/REPO/releases/latest/download/update.json",
     "namespace": "Custom\\IpBans",
     "class": "IpBansPlugin",
-    "panels": ["admin"],
+    "panels": [
+        "admin"
+    ],
     "panel_version": null,
     "api_version": 1,
     "composer_packages": null

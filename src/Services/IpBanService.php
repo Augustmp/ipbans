@@ -124,15 +124,31 @@ class IpBanService
      */
     public function banUser(User $user, iterable $targets, ?User $by = null, ?string $reason = null): Collection
     {
-        return DB::transaction(function () use ($user, $targets, $by, $reason) {
+        [$bans, $createdCount] = DB::transaction(function () use ($user, $targets, $by, $reason) {
             $bans = collect();
+            $createdCount = 0;
 
             foreach ($targets as $target) {
-                $bans->push($this->ban($target, $user, $by, $reason));
+                $normalized = self::normalize((string) $target);
+                if ($normalized === null) {
+                    continue;
+                }
+
+                $alreadyActive = $this->isActivelyBanned($normalized);
+                $bans->push($this->ban($normalized, $user, $by, $reason));
+                if (!$alreadyActive) {
+                    $createdCount++;
+                }
             }
 
-            return $bans;
+            return [$bans, $createdCount];
         });
+
+        if ($createdCount > 0) {
+            app(BanAuditNotifier::class)->banned($user, $by, $reason, $createdCount);
+        }
+
+        return $bans;
     }
 
     public function unban(IpBan $ban, ?User $by = null): void
@@ -145,18 +161,51 @@ class IpBanService
             'unbanned_at' => now(),
             'unbanned_by' => $by?->id,
         ])->save();
+
+        app(BanAuditNotifier::class)->unbanned($ban->user, $by);
     }
 
     public function unbanAllForUser(User $user, ?User $by = null): int
     {
+        $bans = IpBan::query()->active()->where('user_id', $user->id)->get();
         $count = 0;
 
-        IpBan::query()->active()->where('user_id', $user->id)->get()->each(function (IpBan $ban) use ($by, &$count) {
-            $this->unban($ban, $by);
+        foreach ($bans as $ban) {
+            $ban->forceFill([
+                'unbanned_at' => now(),
+                'unbanned_by' => $by?->id,
+            ])->save();
             $count++;
-        });
+        }
+
+        if ($count > 0) {
+            app(BanAuditNotifier::class)->unbanned($user, $by, $count);
+        }
 
         return $count;
+    }
+
+    /** Create a non-reversible, app-keyed token for a saved address. */
+    public function knownIpToken(string $ip): string
+    {
+        return hash_hmac('sha256', $ip, (string) config('app.key'));
+    }
+
+    /**
+     * Resolve opaque staff-form tokens back to known addresses server-side.
+     * Raw IPs are never sent to the browser as option values.
+     *
+     * @param array<int, string> $tokens
+     * @return Collection<int, string>
+     */
+    public function resolveKnownIpTokens(User $user, array $tokens): Collection
+    {
+        $wanted = array_fill_keys($tokens, true);
+
+        return $this->knownIps($user)
+            ->keys()
+            ->filter(fn (string $ip) => isset($wanted[$this->knownIpToken($ip)]))
+            ->values();
     }
 
     /**
