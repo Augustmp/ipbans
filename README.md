@@ -64,3 +64,12 @@ If the user has no recorded connections, the plugin cannot infer an address. The
 ## GitHub automatic release updates
 
 The source repository bundle includes `.github/workflows/release.yml`. Follow `GITHUB-RELEASE-SETUP.md` to connect the repository and publish versioned ZIP releases with Pelican's `update.json` feed. Replace `OWNER/REPO` in `plugin.json` before publishing. Pelican checks for updates when an administrator visits the Plugins page and offers its normal Update action; it does not silently install releases.
+
+
+## Pelican Hub update feed
+
+The `update_url` in `plugin.json` must remain:
+
+`https://hub.pelican.dev/plugins/ip-bans/update.json`
+
+Publish/sync releases through Pelican Hub. GitHub can host the source and release artifacts, but Pelican's update checks must use the Hub feed.

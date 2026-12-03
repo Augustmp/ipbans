@@ -1,12 +1,12 @@
 {
     "id": "ip-bans",
     "name": "IP Bans",
-    "author": "Frostproof Hosting",
+    "author": "August",
     "version": "2.0.0",
     "description": "Privacy-first IP bans with role permissions, customer email notifications, and Discord audit logging",
     "category": "plugin",
     "url": "https://hub.pelican.dev/plugins/ip-bans",
-    "update_url": "https://github.com/OWNER/REPO/releases/latest/download/update.json",
+    "update_url": "https://hub.pelican.dev/plugins/ip-bans/update.json",
     "namespace": "Custom\\IpBans",
     "class": "IpBansPlugin",
     "panels": [
@@ -15,5 +15,4 @@
     "panel_version": null,
     "api_version": 1,
     "composer_packages": null
-    "update_url": "https://hub.pelican.dev/plugins/ip-bans/update.json"
 }
