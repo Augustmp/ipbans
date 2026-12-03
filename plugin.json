@@ -15,4 +15,5 @@
     "panel_version": null,
     "api_version": 1,
     "composer_packages": null
+    "update_url": "https://hub.pelican.dev/plugins/ip-bans/update.json"
 }
